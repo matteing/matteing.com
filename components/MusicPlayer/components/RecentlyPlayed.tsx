@@ -64,23 +64,12 @@ export function RecentlyPlayed({ albums, maxItems = 4 }: RecentlyPlayedProps) {
 /**
  * Expanded recently played grid shown when no track is currently playing.
  */
-export function RecentlyPlayedExpanded({
-	albums,
-	latestTrack,
-}: {
-	albums: Album[];
-	latestTrack?: { name: string; artist: string };
-}) {
+export function RecentlyPlayedExpanded({ albums }: { albums: Album[] }) {
 	if (!albums || albums.length === 0) return null;
 
 	return (
 		<div className={styles.containerExpanded}>
 			<h4 className={styles.title}>Recently played</h4>
-			{latestTrack && (
-				<p className={styles.latestTrack}>
-					Last track: {latestTrack.name} · {latestTrack.artist}
-				</p>
-			)}
 			<div className={styles.grid}>
 				{albums.slice(0, 6).map((album) => (
 					<a

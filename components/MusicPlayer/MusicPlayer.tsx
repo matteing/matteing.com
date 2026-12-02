@@ -189,10 +189,7 @@ export default function MusicPlayer() {
 						)}
 					</div>
 				) : (
-					<RecentlyPlayedExpanded
-						albums={albums}
-						latestTrack={recent?.latestTrack}
-					/>
+					<RecentlyPlayedExpanded albums={albums} />
 				)}
 			</motion.div>
 		</Section>

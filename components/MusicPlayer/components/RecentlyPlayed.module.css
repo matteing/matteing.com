@@ -49,7 +49,3 @@
 .containerExpanded {
   @apply overflow-hidden rounded-[17px] bg-gray-100 p-4 text-gray-900;
 }
-
-.latestTrack {
-  @apply -mt-2 mb-3 text-sm opacity-70;
-}
