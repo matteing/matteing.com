@@ -1,3 +1,8 @@
+import {
+	readStrawberry,
+	usesStrawberry,
+} from "@/lib/apple-music/strawberry-server";
+import { nowPlaying } from "@/lib/apple-music/strawberry";
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { MIN_SECRET_LENGTH } from "@/lib/apple-music/shared.mjs";
@@ -68,7 +73,10 @@ function failure(error: unknown) {
 
 export async function GET() {
 	try {
-		return NextResponse.json(await getNowPlayingState(), { headers });
+		const state = usesStrawberry()
+			? nowPlaying(await readStrawberry("current"))
+			: await getNowPlayingState();
+		return NextResponse.json(state, { headers });
 	} catch (error) {
 		return failure(error);
 	}

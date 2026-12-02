@@ -49,6 +49,7 @@ export interface Track extends Entity {
  * Now playing state returned by the API.
  */
 export interface NowPlayingState {
+ revision?: number;
 	track: Track | null;
 	isPlaying: boolean;
 	/** Inferred from history detection, never an actual playback timestamp. */
@@ -58,6 +59,7 @@ export interface NowPlayingState {
 }
 
 export interface RecentlyPlayedState {
+ revision?: number;
 	albums: Album[];
 	fetchedAt: number | null;
 	stale: boolean;

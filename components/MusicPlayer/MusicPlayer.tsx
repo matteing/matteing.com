@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { newest, useMusicChannel } from "./hooks/useMusicChannel";
 import useSWR from "swr";
 import { motion } from "motion/react";
 import { Section } from "@/components/Section";
@@ -46,8 +47,9 @@ async function fetchTimed<T>(url: string): Promise<TimedResponse<T>> {
 }
 
 export default function MusicPlayer() {
+	const { live, connected } = useMusicChannel();
 	const playback = useSWR("/api/now-playing", fetchTimed<NowPlayingState>, {
-		refreshInterval: 5000,
+		refreshInterval: connected ? 0 : 5000,
 		dedupingInterval: 1000,
 		errorRetryInterval: 5000,
 	});
@@ -55,15 +57,16 @@ export default function MusicPlayer() {
 		"/api/recently-played",
 		fetchTimed<RecentlyPlayedState>,
 		{
-			refreshInterval: POLL_INTERVAL_MS,
+			refreshInterval: connected ? 0 : POLL_INTERVAL_MS,
 			dedupingInterval: 1000,
 			errorRetryInterval: 15_000,
 		},
 	);
-	const { isPlaying, currentTime, elapsedSince } = usePlaybackProgress(
-		playback.data,
-	);
-	const track = isPlaying ? playback.data?.value.track : null;
+	const current = newest(playback.data, live?.current);
+	const recentResponse = newest(history.data, live?.recent);
+	const { isPlaying, currentTime, elapsedSince } =
+		usePlaybackProgress(current);
+	const track = isPlaying ? current?.value.track : null;
 	const albumId = catalogId(track?.album.id);
 	const coverUrl = track?.album.hqCoverUrl || track?.album.coverUrl;
 	const artworkParams = new URLSearchParams();
@@ -97,10 +100,12 @@ export default function MusicPlayer() {
 		[dominantColor],
 	);
 
-	const recent = history.data?.value;
+	const recent = recentResponse?.value;
 	const recentAge =
 		recent?.fetchedAt != null
-			? recent.serverTime - recent.fetchedAt + elapsedSince(history.data!)
+			? recent.serverTime -
+				recent.fetchedAt +
+				elapsedSince(recentResponse!)
 			: Infinity;
 	const recentUsable =
 		!!recent && !recent.unavailable && recentAge < RECENT_MAX_AGE_MS;

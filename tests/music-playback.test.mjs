@@ -23,7 +23,16 @@ registerHooks({
 				).href,
 				shortCircuit: true,
 			};
-		if (context.parentURL === store && specifier === "./normalize")
+		if (specifier === "server-only")
+			return {
+				url: "data:text/javascript,export {}",
+				shortCircuit: true,
+			};
+		if (
+			specifier === "./normalize" &&
+			(context.parentURL === store ||
+				context.parentURL?.endsWith("/strawberry.ts"))
+		)
 			return {
 				url: new URL("lib/apple-music/normalize.ts", root).href,
 				shortCircuit: true,

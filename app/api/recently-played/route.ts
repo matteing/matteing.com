@@ -1,3 +1,8 @@
+import {
+	readStrawberry,
+	usesStrawberry,
+} from "@/lib/apple-music/strawberry-server";
+import { recentHistory } from "@/lib/apple-music/strawberry";
 import { NextResponse } from "next/server";
 import { getRecentlyPlayedState } from "@/lib/apple-music/recently-played";
 
@@ -11,5 +16,15 @@ const headers = {
 
 /** Recent history stays independent of the local now-playing sync process. */
 export async function GET() {
-	return NextResponse.json(await getRecentlyPlayedState(), { headers });
+	try {
+		const state = usesStrawberry()
+			? recentHistory(await readStrawberry("recent"))
+			: await getRecentlyPlayedState();
+		return NextResponse.json(state, { headers });
+	} catch {
+		return NextResponse.json(
+			{ error: "Recent listens unavailable" },
+			{ status: 503, headers },
+		);
+	}
 }

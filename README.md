@@ -47,3 +47,9 @@ caffeinate -i mise run music:sync
 Leave the tab open; Ctrl+C stops syncing. On macOS, `caffeinate` prevents idle
 sleep while it runs. Syncing needs no site dependency install. Playback is
 estimated from account history and starts after the next track change.
+
+### Strawberry music feed
+
+Set `MUSIC_SOURCE=strawberry`, `STRAWBERRY_URL`, and `STRAWBERRY_MUSIC_KEY` in the website server environment. Create the key in Strawberry under **API keys → Music → Website read only**. Set Strawberry’s `MUSIC_WEBSITE_ORIGIN` to the exact website origin, including the port for local testing.
+
+The player loads current playback and recent albums over HTTP, then subscribes to track changes with a two-minute browser ticket. If the socket drops, HTTP polling resumes. Playback expires locally even when both connections are down. Set `MUSIC_SOURCE=legacy` to use the existing source again.
