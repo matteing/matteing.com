@@ -17,7 +17,7 @@ interface Responses {
 
 function origin(): URL {
 	const url = new URL(
-		process.env.STRAWBERRY_URL || "https://iot.matteing.com",
+		process.env.STRAWBERRY_URL || "https://jam.matteing.com",
 	);
 	const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
 	if (
