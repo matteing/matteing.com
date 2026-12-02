@@ -1,6 +1,6 @@
 import "server-only";
 import type { ArtworkDetails } from "./types";
-import type { Current, Recent } from "./strawberry";
+import type { Current, Recent, Snapshot } from "./strawberry";
 
 export const usesStrawberry = () => process.env.MUSIC_SOURCE === "strawberry";
 
@@ -51,6 +51,14 @@ export async function readStrawberry<K extends keyof Responses>(
 ): Promise<Responses[K]> {
 	const response = await strawberryRequest(resource);
 	if (!response.ok) throw new Error("Strawberry music unavailable");
+	return response.json();
+}
+
+// During a backend rollout an older Strawberry still serves the two individual views.
+export async function readSnapshot(): Promise<Snapshot | null> {
+	const response = await strawberryRequest("snapshot");
+	if (response.status === 404) return null;
+	if (!response.ok) throw new Error("Strawberry snapshot unavailable");
 	return response.json();
 }
 

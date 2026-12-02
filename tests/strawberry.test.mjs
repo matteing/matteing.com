@@ -5,6 +5,19 @@ import { getPlaybackPosition } from "../lib/apple-music/playback.mjs";
 
 registerHooks({
 	resolve(specifier, context, next) {
+		if (specifier === "server-only")
+			return {
+				url: "data:text/javascript,export {};",
+				shortCircuit: true,
+			};
+		if (specifier.startsWith("@/lib/apple-music/"))
+			return {
+				url: new URL(
+					"../" + specifier.slice(2) + ".ts",
+					import.meta.url,
+				).href,
+				shortCircuit: true,
+			};
 		if (
 			specifier === "./normalize" &&
 			context.parentURL?.endsWith("/strawberry.ts")
@@ -98,4 +111,35 @@ test("a renewed lease can keep a track of unknown length visible", () => {
 	});
 	assert.equal(getPlaybackPosition(state, 0).isPlaying, true);
 	assert.equal(getPlaybackPosition(state, 40000).isPlaying, false);
+});
+
+test("snapshot proxy uses one upstream request for both projections and preserves legacy mode", async (t) => {
+	const { GET } = await import("../app/api/music/snapshot/route.ts");
+	const fetch = t.mock.method(globalThis, "fetch", async (url) => {
+		assert.equal(url.pathname, "/v1/music/snapshot");
+		return Response.json({
+			current: { ...clock, playback: null },
+			recent: { ...clock, tracks: [], unavailable: false, stale: false },
+		});
+	});
+	process.env.MUSIC_SOURCE = "legacy";
+	assert.equal((await GET()).status, 204);
+	assert.equal(fetch.mock.callCount(), 0);
+	process.env.MUSIC_SOURCE = "strawberry";
+	process.env.STRAWBERRY_MUSIC_KEY = "test-key";
+	const response = await GET();
+	assert.equal(response.status, 200);
+	assert.equal(response.headers.get("Cache-Control"), "no-store");
+	const { current, recent } = await response.json();
+	assert.equal(current.revision, clock.revision);
+	assert.equal(recent.revision, current.revision);
+	assert.equal(fetch.mock.callCount(), 1);
+	fetch.mock.mockImplementation(
+		async () => new Response(null, { status: 404 }),
+	);
+	assert.equal((await GET()).status, 204);
+	fetch.mock.mockImplementation(
+		async () => new Response(null, { status: 503 }),
+	);
+	assert.equal((await GET()).status, 503);
 });

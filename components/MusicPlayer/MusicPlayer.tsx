@@ -29,14 +29,18 @@ import {
 import { shouldUseLightText } from "./utils/colors";
 import styles from "./MusicPlayer.module.css";
 
-async function fetchJSON<T>(url: string): Promise<T> {
+async function request(url: string) {
 	const response = await fetch(url, {
 		cache: "no-store",
 		signal: AbortSignal.timeout(15_000),
 	});
 	if (!response.ok)
 		throw new Error(`Music request failed (${response.status})`);
-	return response.json();
+	return response;
+}
+
+async function fetchJSON<T>(url: string): Promise<T> {
+	return (await request(url)).json();
 }
 
 async function fetchTimed<T>(url: string): Promise<TimedResponse<T>> {
@@ -47,15 +51,36 @@ async function fetchTimed<T>(url: string): Promise<TimedResponse<T>> {
 	return { value, requestedAt, requestedWallTime };
 }
 
+type MusicSnapshot = { current: NowPlayingState; recent: RecentlyPlayedState };
+
+async function fetchSnapshot(
+	url: string,
+): Promise<TimedResponse<MusicSnapshot> | null> {
+	const requestedAt = performance.now();
+	const requestedWallTime = Date.now();
+	const response = await request(url);
+	if (response.status === 204) return null;
+	return { value: await response.json(), requestedAt, requestedWallTime };
+}
+
 export default function MusicPlayer() {
 	const { live, connected } = useMusicChannel();
-	const playback = useSWR("/api/now-playing", fetchTimed<NowPlayingState>, {
-		refreshInterval: connected ? 0 : 5000,
+	const { data: snapshot } = useSWR("/api/music/snapshot", fetchSnapshot, {
+		refreshInterval: (data) => (connected || data === null ? 0 : 5000),
 		dedupingInterval: 1000,
-		errorRetryInterval: 5000,
 	});
+	const direct = snapshot === null;
+	const playback = useSWR(
+		direct ? "/api/now-playing" : null,
+		fetchTimed<NowPlayingState>,
+		{
+			refreshInterval: connected ? 0 : 5000,
+			dedupingInterval: 1000,
+			errorRetryInterval: 5000,
+		},
+	);
 	const history = useSWR(
-		"/api/recently-played",
+		direct ? "/api/recently-played" : null,
 		fetchTimed<RecentlyPlayedState>,
 		{
 			refreshInterval: connected ? 0 : POLL_INTERVAL_MS,
@@ -63,8 +88,16 @@ export default function MusicPlayer() {
 			errorRetryInterval: 15_000,
 		},
 	);
-	const current = newest(playback.data, live?.current);
-	const recentResponse = newest(history.data, live?.recent);
+	const current = newest(
+		snapshot
+			? { ...snapshot, value: snapshot.value.current }
+			: playback.data,
+		live?.current,
+	);
+	const recentResponse = newest(
+		snapshot ? { ...snapshot, value: snapshot.value.recent } : history.data,
+		live?.recent,
+	);
 	const { isPlaying, currentTime, elapsedSince } =
 		usePlaybackProgress(current);
 	const track = isPlaying ? current?.value.track : null;
