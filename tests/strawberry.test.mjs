@@ -68,6 +68,15 @@ test("recent albums survive playback expiry and preserve upstream availability",
 		["15"],
 	);
 	assert.equal(recent.stale, true);
+	assert.deepEqual(recent.latestTrack, {
+		name: track.name,
+		artist: track.artist,
+	});
+	assert.equal(
+		recentHistory({ ...clock, tracks: [], stale: false, unavailable: true })
+			.latestTrack,
+		undefined,
+	);
 	assert.equal(recent.fetchedAt, Date.parse(clock.last_success_at));
 	for (const unavailable of [true, false]) {
 		assert.equal(

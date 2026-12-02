@@ -103,8 +103,13 @@ export function nowPlaying(snapshot: Current): NowPlayingState {
 }
 
 export function recentHistory(snapshot: Recent): RecentlyPlayedState {
+	const tracks = snapshot.tracks.map(track);
+	const [latest] = tracks;
 	return {
-		albums: recentAlbumsFromTracks(snapshot.tracks.map(track)),
+		albums: recentAlbumsFromTracks(tracks),
+		...(latest && {
+			latestTrack: { name: latest.name, artist: latest.artist },
+		}),
 		fetchedAt: snapshot.last_success_at
 			? timestamp(snapshot.last_success_at)
 			: null,

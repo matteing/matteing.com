@@ -59,6 +59,7 @@ export interface NowPlayingState {
 }
 
 export interface RecentlyPlayedState {
+	latestTrack?: Pick<Track, "name" | "artist">;
  revision?: number;
 	albums: Album[];
 	fetchedAt: number | null;
