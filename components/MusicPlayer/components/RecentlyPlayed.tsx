@@ -14,10 +14,6 @@ interface RecentlyPlayedProps {
 	albums: Album[];
 	/** Maximum number of albums to display */
 	maxItems?: number;
-	/** Background color (darkened dominant color) */
-	backgroundColor?: string | null;
-	/** Text color based on background luminance */
-	textColor: string;
 }
 
 function AlbumCover({ album }: { album: Album }) {
@@ -38,22 +34,11 @@ function AlbumCover({ album }: { album: Album }) {
 /**
  * Grid of recently played albums shown below the current track.
  */
-export function RecentlyPlayed({
-	albums,
-	maxItems = 4,
-	backgroundColor,
-	textColor,
-}: RecentlyPlayedProps) {
+export function RecentlyPlayed({ albums, maxItems = 4 }: RecentlyPlayedProps) {
 	if (!albums || albums.length === 0) return null;
 
 	return (
-		<div
-			className={styles.container}
-			style={{
-				backgroundColor: backgroundColor || undefined,
-				color: textColor,
-			}}
-		>
+		<div className={styles.container}>
 			<h4 className={styles.title}>Recently played</h4>
 			<div className={styles.grid}>
 				{albums.slice(0, maxItems).map((album) => (

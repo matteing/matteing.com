@@ -1,6 +1,7 @@
 @reference "../../../app/globals.css";
 
 .container {
+  background-color: color-mix(in srgb, var(--music-card-surface) 75%, black);
   @apply p-4;
 }
 

@@ -1,0 +1,17 @@
+@property --music-card-surface {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #242424;
+}
+
+.playing {
+  --music-card-surface: var(--gray-100, #242424);
+  background-color: var(--music-card-surface);
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .playing {
+    transition: --music-card-surface 350ms ease-in-out;
+  }
+}

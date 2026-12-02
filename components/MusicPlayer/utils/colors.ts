@@ -1,9 +1,4 @@
 /**
- * Color utility functions for the MusicPlayer component.
- * Used for calculating contrast, darkening colors, and determining text color.
- */
-
-/**
  * Parse an rgb(r, g, b) string into individual color values.
  */
 export function parseRgb(
@@ -48,25 +43,4 @@ export function shouldUseLightText(bgColor: string | null): boolean {
 	if (!rgb) return true;
 	const luminance = getLuminance(rgb.r, rgb.g, rgb.b);
 	return luminance < 0.5;
-}
-
-/**
- * Darken a color by a given percentage.
- * @param color - RGB color string (e.g., "rgb(255, 100, 50)")
- * @param percent - Amount to darken (0-100)
- */
-export function darkenColor(
-	color: string | null,
-	percent: number,
-): string | null {
-	if (!color) return null;
-	const rgb = parseRgb(color);
-	if (!rgb) return color;
-
-	const factor = 1 - percent / 100;
-	const r = Math.round(rgb.r * factor);
-	const g = Math.round(rgb.g * factor);
-	const b = Math.round(rgb.b * factor);
-
-	return `rgb(${r}, ${g}, ${b})`;
 }

@@ -9,15 +9,13 @@ import styles from "./AlbumArt.module.css";
 interface AlbumArtProps {
 	/** Album object with cover URLs and video */
 	album: Album;
-	/** Dominant color for the gradient blend */
-	dominantColor?: string;
 }
 
 /**
  * Album artwork component with optional animated video overlay.
  * Includes a soft gradient on the right edge to blend into the track info area.
  */
-export function AlbumArt({ album, dominantColor }: AlbumArtProps) {
+export function AlbumArt({ album }: AlbumArtProps) {
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	const videoKey = `${album.id}:${album.videoUrl ?? ""}`;
 	const [videoState, setVideoState] = useState<{
@@ -101,14 +99,7 @@ export function AlbumArt({ album, dominantColor }: AlbumArtProps) {
 			</AnimatePresence>
 
 			{/* Soft gradient to blend album art into the background */}
-			<div
-				className={styles.gradient}
-				style={{
-					background: dominantColor
-						? `linear-gradient(to right, transparent, ${dominantColor})`
-						: undefined,
-				}}
-			/>
+			<div className={styles.gradient} />
 		</a>
 	);
 }

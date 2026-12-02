@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useState, type CSSProperties } from "react";
 import { newest, useMusicChannel } from "./hooks/useMusicChannel";
 import useSWR from "swr";
 import { motion } from "motion/react";
@@ -26,7 +26,8 @@ import {
 	usePlaybackProgress,
 	type TimedResponse,
 } from "./hooks/usePlaybackProgress";
-import { shouldUseLightText, darkenColor } from "./utils/colors";
+import { shouldUseLightText } from "./utils/colors";
+import styles from "./MusicPlayer.module.css";
 
 async function fetchJSON<T>(url: string): Promise<T> {
 	const response = await fetch(url, {
@@ -84,19 +85,18 @@ export default function MusicPlayer() {
 			errorRetryCount: 3,
 		},
 	);
-	const dominantColor = artwork?.dominantColor ?? track?.dominantColor;
-	const backgroundColor = dominantColor || "var(--color-white)";
-	const { darkerColor, textColor } = useMemo(
-		() => ({
-			darkerColor: darkenColor(dominantColor ?? null, 25),
-			textColor: dominantColor
-				? shouldUseLightText(dominantColor)
-					? "#ffffff"
-					: "#1a1a1a"
-				: "var(--color-text-primary)",
-		}),
-		[dominantColor],
-	);
+	// Only carry the palette across requests. Artwork and video stay tied to their album.
+	const incomingColor = artwork?.dominantColor ?? track?.dominantColor;
+	const [lastColor, setLastColor] = useState<string | null>(null);
+	if (incomingColor && lastColor !== incomingColor)
+		setLastColor(incomingColor);
+	const color = incomingColor ?? lastColor;
+	const palette = color
+		? ({
+				"--music-card-surface": color,
+				color: shouldUseLightText(color) ? "#ffffff" : "#1a1a1a",
+			} as CSSProperties)
+		: undefined;
 
 	const recent = recentResponse?.value;
 	const recentAge =
@@ -114,7 +114,7 @@ export default function MusicPlayer() {
 		<Section id="now-playing" title="Apple Music">
 			<motion.div
 				layout
-				className="overflow-hidden rounded-xl"
+				className="overflow-hidden rounded-xl bg-gray-100"
 				transition={{
 					layout: {
 						type: "spring",
@@ -126,11 +126,8 @@ export default function MusicPlayer() {
 			>
 				{track ? (
 					<div
-						className="relative overflow-hidden rounded-lg"
-						style={{
-							backgroundColor,
-							color: textColor,
-						}}
+						className={`relative overflow-hidden rounded-lg ${styles.playing}`}
+						style={palette}
 					>
 						<div className="relative flex flex-col sm:flex-row">
 							<SoundBars />
@@ -140,7 +137,6 @@ export default function MusicPlayer() {
 									videoUrl: artwork?.standard ?? null,
 									hqVideoUrl: artwork?.hq ?? null,
 								}}
-								dominantColor={backgroundColor}
 							/>
 							<TrackInfo
 								name={track.name}
@@ -156,8 +152,6 @@ export default function MusicPlayer() {
 									(album) => album.id !== track.album.id,
 								)}
 								maxItems={4}
-								backgroundColor={darkerColor}
-								textColor={textColor}
 							/>
 						)}
 					</div>
