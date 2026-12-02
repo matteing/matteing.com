@@ -68,12 +68,10 @@ export default function MusicPlayer() {
 		usePlaybackProgress(current);
 	const track = isPlaying ? current?.value.track : null;
 	const albumId = catalogId(track?.album.id);
-	const coverUrl = track?.album.hqCoverUrl || track?.album.coverUrl;
 	const artworkParams = new URLSearchParams();
 	if (albumId) artworkParams.set("albumId", albumId);
 	else if (track?.catalogSongId)
 		artworkParams.set("songId", track.catalogSongId);
-	if (coverUrl) artworkParams.set("coverUrl", coverUrl);
 	// Colors and motion artwork load independently of playback and history.
 	const { data: artwork } = useSWR(
 		artworkParams.size ? `/api/music/artwork?${artworkParams}` : null,

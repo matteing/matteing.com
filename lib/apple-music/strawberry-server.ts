@@ -1,4 +1,5 @@
 import "server-only";
+import type { ArtworkDetails } from "./types";
 import type { Current, Recent } from "./strawberry";
 
 export const usesStrawberry = () => process.env.MUSIC_SOURCE === "strawberry";
@@ -31,20 +32,64 @@ function origin(): URL {
 	return url;
 }
 
-export async function readStrawberry<K extends keyof Responses>(
-	resource: K,
-): Promise<Responses[K]> {
+async function strawberryRequest(resource: string, params?: URLSearchParams) {
 	const key = process.env.STRAWBERRY_MUSIC_KEY;
 	if (!key) throw new Error("Missing Strawberry website key");
-	const response = await fetch(new URL("/v1/music/" + resource, origin()), {
+	const url = new URL("/v1/music/" + resource, origin());
+	if (params) url.search = params.toString();
+	return fetch(url, {
 		method: resource === "socket-token" ? "POST" : "GET",
 		redirect: "error",
 		cache: "no-store",
-		signal: AbortSignal.timeout(5000),
+		signal: AbortSignal.timeout(resource === "artwork" ? 15_000 : 5000),
 		headers: { Authorization: "Bearer " + key },
 	});
+}
+
+export async function readStrawberry<K extends keyof Responses>(
+	resource: K,
+): Promise<Responses[K]> {
+	const response = await strawberryRequest(resource);
 	if (!response.ok) throw new Error("Strawberry music unavailable");
 	return response.json();
+}
+
+export async function readArtwork(
+	kind: "albumId" | "songId",
+	id: string,
+): Promise<ArtworkDetails> {
+	const response = await strawberryRequest(
+		"artwork",
+		new URLSearchParams({ [kind]: id }),
+	);
+	if (response.status === 404)
+		return { standard: null, hq: null, dominantColor: null };
+	if (!response.ok) throw new Error("Strawberry artwork unavailable");
+	const { standard, hq, dominantColor, retryable } = await response.json();
+	for (const clip of [standard, hq]) {
+		if (
+			clip !== null &&
+			!(
+				typeof clip === "string" &&
+				clip.startsWith("https://mvod.itunes.apple.com/")
+			)
+		)
+			throw new Error("Invalid artwork clip");
+	}
+	if (
+		dominantColor !== null &&
+		!(
+			typeof dominantColor === "string" &&
+			/^#[0-9a-f]{6}$/i.test(dominantColor)
+		)
+	)
+		throw new Error("Invalid artwork color");
+	return {
+		standard,
+		hq,
+		dominantColor,
+		...(retryable === true && { retryable: true }),
+	};
 }
 
 export async function socketTicket() {
