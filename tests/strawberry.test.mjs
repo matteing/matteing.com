@@ -6,6 +6,15 @@ import { getPlaybackPosition } from "../lib/apple-music/playback.mjs";
 registerHooks({
 	resolve(specifier, context, next) {
 		if (
+			specifier === "server-only" &&
+			context.parentURL?.endsWith("/strawberry-server.ts")
+		) {
+			return {
+				url: "data:text/javascript,export%20{}",
+				shortCircuit: true,
+			};
+		}
+		if (
 			specifier === "./normalize" &&
 			context.parentURL?.endsWith("/strawberry.ts")
 		) {
@@ -89,4 +98,140 @@ test("a renewed lease can keep a track of unknown length visible", () => {
 	});
 	assert.equal(getPlaybackPosition(state, 0).isPlaying, true);
 	assert.equal(getPlaybackPosition(state, 40000).isPlaying, false);
+});
+
+const { readStrawberry, readArtwork, socketTicket } =
+	await import("../lib/apple-music/strawberry-server.ts");
+
+function stubWebsite(t, fetch) {
+	const keys = ["STRAWBERRY_URL", "STRAWBERRY_MUSIC_KEY"];
+	const previous = keys.map((key) => process.env[key]);
+	t.after(() => {
+		for (const [index, key] of keys.entries()) {
+			if (previous[index] === undefined) delete process.env[key];
+			else process.env[key] = previous[index];
+		}
+	});
+	process.env.STRAWBERRY_URL = "https://strawberry.test";
+	process.env.STRAWBERRY_MUSIC_KEY = t.name;
+	t.mock.method(globalThis, "fetch", fetch);
+}
+
+test("fallback tabs share in-flight and recent public reads without extending playback", async (t) => {
+	let release;
+	let requests = 0;
+	let now = 0;
+	t.mock.method(performance, "now", () => now);
+	const snapshot = {
+		...clock,
+		playback: {
+			track,
+			estimated_started_at: "2026-12-01T14:00:00Z",
+			expires_at: "2026-12-01T14:00:10.600Z",
+		},
+	};
+	stubWebsite(t, async (url) => {
+		requests++;
+		if (url.pathname.endsWith("/recent"))
+			return Response.json({ ...clock, tracks: [] });
+		if (requests === 1)
+			await new Promise((resolve) => {
+				release = resolve;
+			});
+		return Response.json(snapshot);
+	});
+
+	const first = readStrawberry("current");
+	now = 200;
+	const tabs = Array.from({ length: 12 }, () => readStrawberry("current"));
+	assert.equal(requests, 1);
+	release();
+	assert.deepEqual(await first, snapshot);
+	const followers = await Promise.all(tabs);
+	assert.equal(
+		Date.parse(followers[0].server_time),
+		Date.parse(clock.server_time) + 200,
+	);
+	assert.ok(
+		followers.every(
+			(value) =>
+				value.playback.expires_at === snapshot.playback.expires_at,
+		),
+	);
+
+	now = 700;
+	const reused = nowPlaying(await readStrawberry("current"));
+	assert.equal(reused.expiresAt, Date.parse(snapshot.playback.expires_at));
+	assert.equal(getPlaybackPosition(reused).isPlaying, false);
+	assert.equal(requests, 1);
+
+	await Promise.all([readStrawberry("recent"), readStrawberry("recent")]);
+	assert.equal(requests, 2);
+	now = 1_201;
+	await readStrawberry("current");
+	assert.equal(requests, 3);
+});
+
+test("shared reads are isolated by origin, bearer key, and artwork query", async (t) => {
+	const requests = [];
+	stubWebsite(t, async (url, options) => {
+		requests.push([url.href, options.headers.Authorization]);
+		return Response.json({
+			...clock,
+			standard: null,
+			hq: null,
+			dominantColor: null,
+		});
+	});
+
+	const first = readStrawberry("current");
+	process.env.STRAWBERRY_MUSIC_KEY = "rotated-test-key";
+	const rotated = readStrawberry("current");
+	process.env.STRAWBERRY_URL = "https://other-strawberry.test";
+	await Promise.all([first, rotated, readStrawberry("current")]);
+	assert.equal(requests.length, 3);
+	assert.notEqual(requests[0][1], requests[1][1]);
+	assert.notEqual(requests[1][0], requests[2][0]);
+
+	await Promise.all([
+		readArtwork("albumId", "42"),
+		readArtwork("albumId", "42"),
+		readArtwork("songId", "42"),
+		readArtwork("albumId", "43"),
+	]);
+	assert.deepEqual(
+		requests.slice(3).map(([url]) => new URL(url).search),
+		["?albumId=42", "?songId=42", "?albumId=43"],
+	);
+});
+
+test("failed public reads are retried and each ticket uses a separate no-store POST", async (t) => {
+	let gets = 0;
+	let posts = 0;
+	stubWebsite(t, async (_url, { method, cache }) => {
+		assert.equal(cache, "no-store");
+		if (method === "GET") {
+			return ++gets === 1
+				? new Response(null, { status: 429 })
+				: Response.json(clock);
+		}
+		assert.equal(method, "POST");
+		return Response.json({ token: String(++posts), expires_in: 120 });
+	});
+
+	await Promise.all([
+		assert.rejects(readStrawberry("recent")),
+		assert.rejects(readStrawberry("recent")),
+	]);
+	assert.equal(gets, 1);
+	await readStrawberry("recent");
+	assert.equal(gets, 2);
+
+	const tickets = await Promise.all([socketTicket(), socketTicket()]);
+	assert.deepEqual(
+		tickets.map(({ token }) => token),
+		["1", "2"],
+	);
+	assert.equal(tickets[0].url, "wss://strawberry.test/music-socket");
+	assert.equal(posts, 2);
 });
