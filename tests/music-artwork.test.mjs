@@ -43,13 +43,13 @@ test("album and song lookups use the server key, in either playback mode", async
 		});
 		assert.equal(options.redirect, "error");
 		assert.ok(options.signal instanceof AbortSignal);
-		return Response.json(clips);
+		return Response.json({ standard, hq: standard, dominant_color: clips.dominantColor });
 	});
 	for (const mode of ["legacy", "strawberry"]) {
 		process.env.MUSIC_SOURCE = mode;
 		for (const [params, query] of [
-			[{ albumId: "10", songId: "20" }, "albumId=10"],
-			[{ songId: "20" }, "songId=20"],
+			[{ albumId: "10", songId: "20" }, "album_id=10"],
+			[{ songId: "20" }, "song_id=20"],
 		]) {
 			const response = await request(params);
 			assert.equal(response.status, 200);
@@ -83,14 +83,14 @@ test("caches static and missing covers, retries partial results and outages", as
 	const fetch = t.mock.method(globalThis, "fetch");
 	for (const [upstream, status, body, cache] of [
 		[
-			Response.json({ ...empty, dominantColor: "#abcdef" }),
+			Response.json({ ...empty, dominant_color: "#abcdef" }),
 			200,
 			{ ...empty, dominantColor: "#abcdef" },
 			"public",
 		],
 		[new Response(null, { status: 404 }), 200, empty, "public"],
 		[
-			Response.json({ ...clips, retryable: true }),
+			Response.json({ ...clips, dominant_color: clips.dominantColor, retryable: true }),
 			200,
 			{ ...clips, retryable: true },
 			"no-store",

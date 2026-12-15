@@ -4,15 +4,11 @@ import type { Current, Recent, Snapshot } from "./strawberry";
 
 export const usesStrawberry = () => process.env.MUSIC_SOURCE === "strawberry";
 
-interface Responses {
-	current: Current;
-	recent: Recent;
-	"socket-token": {
-		token: string;
-		expires_at: string;
-		expires_in: number;
-		topic: "music:public";
-	};
+interface Ticket {
+	token: string;
+	expires_at: string;
+	expires_in: number;
+	topic: "music:public";
 }
 
 function origin(): URL {
@@ -35,7 +31,7 @@ function origin(): URL {
 function requestTarget(resource: string, params?: URLSearchParams) {
 	const key = process.env.STRAWBERRY_MUSIC_KEY;
 	if (!key) throw new Error("Missing Strawberry website key");
-	const url = new URL("/v1/music/" + resource, origin());
+	const url = new URL("/v1/" + resource, origin());
 	if (params) url.search = params.toString();
 	return { url, key };
 }
@@ -52,7 +48,11 @@ function strawberryRequest(
 		redirect: "error",
 		cache: "no-store",
 		signal: AbortSignal.timeout(timeout),
-		headers: { Authorization: "Bearer " + key },
+		headers: {
+			Authorization: "Bearer " + key,
+			...(method === "POST" && { "Content-Type": "application/json" }),
+		},
+		body: method === "POST" ? JSON.stringify({ topic: "music:public" }) : undefined,
 	});
 }
 
@@ -62,8 +62,7 @@ type SharedRead<T> = {
 	result: Promise<T>;
 };
 
-const currentReads = new Map<string, SharedRead<Current>>();
-const recentReads = new Map<string, SharedRead<Recent>>();
+const playbackReads = new Map<string, SharedRead<Snapshot>>();
 const artworkReads = new Map<string, SharedRead<ArtworkDetails>>();
 
 function shareRead<T>(
@@ -98,51 +97,28 @@ async function readJSON<T>(target: Target, method: "GET" | "POST"): Promise<T> {
 	return response.json();
 }
 
-// During a backend rollout an older Strawberry still serves the two individual views.
-export async function readSnapshot(): Promise<Snapshot | null> {
-	const response = await strawberryRequest(requestTarget("snapshot"), "GET", 5000);
-	if (response.status === 404) return null;
-	if (!response.ok) throw new Error("Strawberry snapshot unavailable");
-	return response.json();
-}
-
-async function readSharedView<T extends { server_time: string }>(
-	resource: "current" | "recent",
-	reads: Map<string, SharedRead<T>>,
-	reuseMs: number,
-): Promise<T> {
-	const target = requestTarget(resource);
-	const { result, ageMs } = shareRead(reads, target, reuseMs, () =>
-		readJSON<T>(target, "GET"),
+export async function readSnapshot(): Promise<Snapshot> {
+	const target = requestTarget("music/playback");
+	const { result, ageMs } = shareRead(playbackReads, target, 1000, () =>
+		readJSON<Snapshot>(target, "GET"),
 	);
 	const snapshot = await result;
 	if (!ageMs) return snapshot;
 
-	// The browser measures elapsed time from its own request. Include time
-	// already spent on the shared read without moving the playback deadline.
-	return {
-		...snapshot,
-		server_time: new Date(
-			Date.parse(snapshot.server_time) + ageMs,
-		).toISOString(),
-	};
+	// Adjust both clocks together without extending the playback deadline.
+	function adjust<T extends Current | Recent>(view: T): T {
+		return {
+			...view,
+			server_time: new Date(Date.parse(view.server_time) + ageMs).toISOString(),
+		};
+	}
+	return { current: adjust(snapshot.current), recent: adjust(snapshot.recent) };
 }
 
-export function readStrawberry<K extends keyof Responses>(
+export async function readStrawberry<K extends keyof Snapshot>(
 	resource: K,
-): Promise<Responses[K]>;
-export function readStrawberry(resource: keyof Responses) {
-	switch (resource) {
-		case "current":
-			return readSharedView(resource, currentReads, 1000);
-		case "recent":
-			return readSharedView(resource, recentReads, 2000);
-		case "socket-token":
-			return readJSON<Responses["socket-token"]>(
-				requestTarget(resource),
-				"POST",
-			);
-	}
+): Promise<Snapshot[K]> {
+	return (await readSnapshot())[resource];
 }
 
 export async function readArtwork(
@@ -150,8 +126,8 @@ export async function readArtwork(
 	id: string,
 ): Promise<ArtworkDetails> {
 	const target = requestTarget(
-		"artwork",
-		new URLSearchParams({ [kind]: id }),
+		"music/artwork",
+		new URLSearchParams({ [kind === "albumId" ? "album_id" : "song_id"]: id }),
 	);
 	return shareRead(artworkReads, target, 0, () => fetchArtwork(target))
 		.result;
@@ -162,7 +138,7 @@ async function fetchArtwork(target: Target): Promise<ArtworkDetails> {
 	if (response.status === 404)
 		return { standard: null, hq: null, dominantColor: null };
 	if (!response.ok) throw new Error("Strawberry artwork unavailable");
-	const { standard, hq, dominantColor, retryable } = await response.json();
+	const { standard, hq, dominant_color: dominantColor, retryable } = await response.json();
 	for (const clip of [standard, hq]) {
 		if (
 			clip !== null &&
@@ -190,10 +166,8 @@ async function fetchArtwork(target: Target): Promise<ArtworkDetails> {
 }
 
 export async function socketTicket() {
-	const target = requestTarget("socket-token");
-	const { token, expires_at, expires_in } = await readJSON<
-		Responses["socket-token"]
-	>(target, "POST");
+	const target = requestTarget("socket-tickets");
+	const { token, expires_at, expires_in } = await readJSON<Ticket>(target, "POST");
 	const url = new URL("/music-socket", target.url);
 	url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 	return { token, expires_at, expires_in, url: url.href };

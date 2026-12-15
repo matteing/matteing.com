@@ -10,7 +10,6 @@ export async function GET() {
 	if (!usesStrawberry()) return new Response(null, { status: 204, headers });
 	try {
 		const snapshot = await readSnapshot();
-		if (!snapshot) return new Response(null, { status: 204, headers });
 		return Response.json(
 			{
 				current: nowPlaying(snapshot.current),
