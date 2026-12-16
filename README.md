@@ -54,4 +54,6 @@ Set `MUSIC_SOURCE=strawberry`, `STRAWBERRY_URL`, and `STRAWBERRY_MUSIC_KEY` in t
 
 The player loads current playback and recent albums together from `GET /v1/music/playback`, then subscribes to track changes with a two-minute browser ticket. If the socket drops, HTTP polling resumes. Playback expires locally even when both connections are down. Set `MUSIC_SOURCE=legacy` to use the existing source again.
 
-Album animation and color come from Strawberry in both playback modes. Set the server-only `STRAWBERRY_URL` and `STRAWBERRY_MUSIC_KEY` to enable artwork. The player can still show the track’s static cover and color while Strawberry is unavailable.
+Select Spotify in Strawberry’s Music settings and enable public sharing to show its current song and recent albums. Both REST and the socket use the same source. Spotify links and static covers stay on Spotify hosts. No Spotify tokens belong on the website.
+
+Apple album animation and color come from Strawberry in both playback modes. Set the server-only `STRAWBERRY_URL` and `STRAWBERRY_MUSIC_KEY` to enable artwork. The player can still show the track’s static cover and color while Strawberry is unavailable.

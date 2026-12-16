@@ -49,6 +49,7 @@ export function AlbumArt({ album }: AlbumArtProps) {
 			target="_blank"
 			rel="noopener noreferrer"
 			className={styles.container}
+			data-spotify={album.id.startsWith("spotify:")}
 		>
 			{/* Static album cover with fade animation on change */}
 			<AnimatePresence mode="popLayout">
@@ -99,7 +100,7 @@ export function AlbumArt({ album }: AlbumArtProps) {
 			</AnimatePresence>
 
 			{/* Soft gradient to blend album art into the background */}
-			<div className={styles.gradient} />
+			{!album.id.startsWith("spotify:") && <div className={styles.gradient} />}
 		</a>
 	);
 }

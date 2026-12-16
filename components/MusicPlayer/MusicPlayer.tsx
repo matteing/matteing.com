@@ -63,10 +63,19 @@ async function fetchSnapshot(
 	return { value: await response.json(), requestedAt, requestedWallTime };
 }
 
+// Stable callbacks keep the playback clock from restarting SWR's polling timers.
+function refreshSnapshot(data?: TimedResponse<MusicSnapshot> | null) {
+	return data === null ? 0 : 5000;
+}
+
+function refreshArtwork(data?: ArtworkDetails) {
+	return data?.retryable ? 30_000 : 0;
+}
+
 export default function MusicPlayer() {
 	const { live, connected } = useMusicChannel();
 	const { data: snapshot } = useSWR("/api/music/snapshot", fetchSnapshot, {
-		refreshInterval: (data) => (connected || data === null ? 0 : 5000),
+		refreshInterval: connected ? 0 : refreshSnapshot,
 		dedupingInterval: 1000,
 	});
 	const direct = snapshot === null;
@@ -101,7 +110,8 @@ export default function MusicPlayer() {
 	const { isPlaying, currentTime, elapsedSince } =
 		usePlaybackProgress(current);
 	const track = isPlaying ? current?.value.track : null;
-	const albumId = catalogId(track?.album.id);
+	const spotify = (track?.id ?? recentResponse?.value.albums[0]?.id)?.startsWith("spotify:") ?? false;
+	const albumId = spotify ? null : catalogId(track?.album.id);
 	const artworkParams = new URLSearchParams();
 	if (albumId) artworkParams.set("albumId", albumId);
 	else if (track?.catalogSongId)
@@ -112,7 +122,7 @@ export default function MusicPlayer() {
 		fetchJSON<ArtworkDetails>,
 		{
 			dedupingInterval: 10_000,
-			refreshInterval: (data) => (data?.retryable ? 30_000 : 0),
+			refreshInterval: refreshArtwork,
 			revalidateOnFocus: false,
 			errorRetryInterval: 15_000,
 			errorRetryCount: 3,
@@ -123,7 +133,7 @@ export default function MusicPlayer() {
 	const [lastColor, setLastColor] = useState<string | null>(null);
 	if (incomingColor && lastColor !== incomingColor)
 		setLastColor(incomingColor);
-	const color = incomingColor ?? lastColor;
+	const color = spotify ? null : incomingColor ?? lastColor;
 	const palette = color
 		? ({
 				"--music-card-surface": color,
@@ -144,7 +154,13 @@ export default function MusicPlayer() {
 	if (!track && albums.length === 0) return null;
 
 	return (
-		<Section id="now-playing" title="Apple Music">
+		<Section id="now-playing" title={spotify ? "Spotify" : "Apple Music"}>
+			{spotify && (
+				<a className="inline-flex items-center gap-2 mb-2 text-sm" href={track?.url ?? albums[0].url}
+					target="_blank" rel="noopener noreferrer">
+					<i aria-hidden="true" className="ri-spotify-fill text-xl" /> Open in Spotify
+				</a>
+			)}
 			<motion.div
 				layout
 				className="overflow-hidden rounded-xl bg-gray-100"
@@ -163,7 +179,7 @@ export default function MusicPlayer() {
 						style={palette}
 					>
 						<div className="relative flex flex-col sm:flex-row">
-							<SoundBars />
+							{!spotify && <SoundBars />}
 							<AlbumArt
 								album={{
 									...track.album,

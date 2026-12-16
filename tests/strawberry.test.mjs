@@ -291,3 +291,19 @@ test("failed public reads are retried and each ticket uses a separate no-store P
 	assert.equal(tickets[0].url, "wss://strawberry.test/music-socket");
 	assert.equal(posts, 2);
 });
+
+test("Spotify live and recent data stay distinct and never use Apple lookups", () => {
+	const song = { ...track, type: "spotify-track", id: "song1", album_id: "72",
+		url: "https://other.invalid", artwork_url: "https://i.scdn.co/image/123abc" };
+	const live = nowPlaying({ ...clock, playback: { track: song,
+		estimated_started_at: clock.last_success_at, expires_at: "2026-12-01T14:00:50Z" } });
+	assert.equal(live.track.url, "https://open.spotify.com/track/song1");
+	assert.equal(live.track.album.coverUrl, song.artwork_url);
+	assert.equal(live.track.catalogSongId, undefined);
+	const history = recentHistory({ ...clock, tracks: [{ ...song, id: "song2",
+		album_id: "888", artwork_url: "https://i.scdn.co.evil/image/id" }],
+		stale: false, unavailable: false });
+	assert.equal(history.albums[0].coverUrl, "");
+	assert.equal(history.albums[0].url, "https://open.spotify.com/album/888");
+	assert.notEqual(history.albums[0].id, live.track.album.id);
+});

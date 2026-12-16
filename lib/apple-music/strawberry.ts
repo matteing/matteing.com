@@ -1,4 +1,5 @@
 // Strawberry's public snapshot uses ISO timestamps. The player uses milliseconds.
+import { trackDurationMs } from "./shared.mjs";
 import { normalizeTrack, recentAlbumsFromTracks } from "./normalize";
 import type { NowPlayingState, RecentlyPlayedState } from "./types";
 
@@ -20,6 +21,7 @@ interface MusicTrack {
 }
 
 interface SnapshotInfo {
+	source?: "spotify" | "apple-music";
 	revision: number;
 	server_time: string;
 	last_success_at: string | null;
@@ -52,7 +54,31 @@ function timestamp(value: string) {
 }
 
 function track(row: MusicTrack) {
-	// Pass both sources through the same URL, artwork and catalog-ID validation.
+	if (row.type === "spotify-track") {
+		const valid = (id: unknown): id is string =>
+			typeof id === "string" && /^[A-Za-z0-9]{1,64}$/.test(id);
+		if (
+			!valid(row.id) || typeof row.name !== "string" || !row.name.trim() ||
+			typeof row.artist !== "string" || !row.artist.trim()
+		) throw new Error("Invalid Spotify track");
+		const url = "https://open.spotify.com/track/" + row.id;
+		const album = valid(row.album_id) ? row.album_id : null;
+		const cover = typeof row.artwork_url === "string" &&
+			/^https:\/\/i\.scdn\.co\/image\/[A-Za-z0-9]+$/.test(row.artwork_url)
+			? row.artwork_url : "";
+		return {
+			id: "spotify:" + row.id, name: row.name, artist: row.artist, url,
+			durationMs: trackDurationMs(row.duration_ms),
+			dominantColor: null, blurDataUrl: "", previewUrl: null,
+			album: {
+				id: album ? "spotify:album:" + album : "spotify:track:" + row.id,
+				name: row.album || row.name, artist: row.album_artist || row.artist,
+				url: album ? "https://open.spotify.com/album/" + album : url,
+				coverUrl: cover, hqCoverUrl: cover, videoUrl: null, hqVideoUrl: null,
+				previewUrl: null,
+			},
+		};
+	}
 	const result = normalizeTrack({
 		id: row.id,
 		type: row.type,

@@ -45,3 +45,7 @@
   background: linear-gradient(to right, transparent, var(--music-card-surface));
   @apply pointer-events-none absolute inset-y-0 right-0 w-20 hidden sm:block;
 }
+
+.container[data-spotify="true"] .image {
+  object-fit: contain;
+}
